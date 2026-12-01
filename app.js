@@ -1,0 +1,14 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const initial=()=>({cash:100,position:null,history:[],prices:{BTC:500000,ETH:18000,SOL:900},samples:[],day:new Date().toISOString().slice(0,10),daily:0});
+let s=initial();try{const saved=JSON.parse(localStorage.getItem('crypto360-v1'));if(saved&&Number.isFinite(saved.cash))s=saved}catch{}
+let timer=null;
+const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const fee=.001,stake=10;
+function pnl(){const p=s.position;return p?stake*p.side*(s.prices[p.asset]/p.entry-1)-stake*fee:0}
+function render(){ $('balance').textContent='Patrimônio virtual: '+money(s.cash+(s.position?stake+pnl():0));$('position').textContent=s.position?JSON.stringify(s.position):'Sem posição aberta';$('quote').textContent=$('asset').value+' • '+money(s.prices[$('asset').value]);$('history').textContent=s.history.slice(-30).reverse().join('\n');localStorage.setItem('crypto360-v1',JSON.stringify(s))}
+function day(){const d=new Date().toISOString().slice(0,10);if(d!==s.day){s.day=d;s.daily=0}}
+function open(side){day();if(s.position||s.cash<stake*(1+fee)||s.daily<=-3||(side<0&&$('market').value==='Spot')){$('status').textContent='Operação bloqueada pelas regras de risco.';return}const asset=$('asset').value;s.cash-=stake*(1+fee);s.position={asset,side,entry:s.prices[asset],exchange:$('exchange').value,market:$('market').value};render()}
+function close(){if(!s.position)return;day();const result=pnl()-stake*fee;s.cash+=stake+pnl();s.daily+=result;s.history.push(new Date().toISOString()+' '+s.position.asset+' '+money(result));s.position=null;render()}
+function tick(automatic=false){for(const a in s.prices)s.prices[a]*=1+(Math.random()-.5)*.025;const asset=$('asset').value;s.samples.push({asset,price:s.prices[asset]});s.samples=s.samples.slice(-100);if(s.position){const p=s.position;const change=p.side*(s.prices[p.asset]/p.entry-1);if(change<=-.02||change>=.04)close()}else if(automatic){const a=s.samples.filter(x=>x.asset===asset).map(x=>x.price);if(a.length>=10){const avg=n=>a.slice(-n).reduce((x,y)=>x+y,0)/n; if(avg(3)>avg(10)*1.002)open(1);else if(avg(3)<avg(10)*.998&&$('market').value==='Futuros')open(-1)}}render()}
+$('tick').onclick=()=>tick();$('buy').onclick=()=>open(1);$('short').onclick=()=>open(-1);$('close').onclick=close;$('asset').onchange=render;$('auto').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('auto').textContent='Iniciar estratégia demonstrativa'}else{timer=setInterval(()=>tick(true),2000);$('auto').textContent='Parar estratégia demonstrativa'}};$('reset').onclick=()=>{if(confirm('Apagar histórico virtual?')){if(timer){clearInterval(timer);timer=null;$('auto').textContent='Iniciar estratégia demonstrativa'}s=initial();render()}};render();
